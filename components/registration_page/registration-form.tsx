@@ -36,6 +36,7 @@ import {
     registrationFormHeading,
     verificationStatusLabel,
 } from '@/lib/payments/offline-proof';
+import { registrationPayActionFlags } from '@/lib/registration/pay-actions';
 import {
     BATCH_OPTIONS,
     COUNTRY_OPTIONS,
@@ -229,27 +230,22 @@ export function RegistrationForm(props: RegistrationFormProps) {
     const [payError, setPayError] = useState('');
 
     const amountDuePaise = displayMoney.totalDuePaise;
-    const canOpenPay =
-        Boolean(bankAccount) &&
-        hasSavedReg &&
-        !busy &&
-        !payPreparing &&
-        ((Boolean(pendingProof) && !formDirty) ||
-            (amountDuePaise > 0 && (!verificationPending || formDirty)));
-
-    const canPayUpi =
-        canOpenPay && Boolean(bankAccount?.upi_id) && (amountDuePaise > 0 || !pendingProof);
-
-    const canPayOnline =
-        onlineCheckoutEnabled &&
-        hasSavedReg &&
-        !busy &&
-        !payingOnline &&
-        amountDuePaise > 0 &&
-        (!verificationPending || formDirty);
+    const payFlags = registrationPayActionFlags({
+        onlineCheckoutEnabled,
+        hasSavedReg,
+        hasBankAccount: Boolean(bankAccount),
+        hasUpi: Boolean(bankAccount?.upi_id),
+        amountDuePaise,
+        pendingProof: Boolean(pendingProof),
+        formDirty,
+        verificationPending,
+        saving,
+        payingOnline,
+        payPreparing,
+    });
 
     async function openPayModal(initialMethod?: 'neft_rtgs' | 'upi') {
-        if (!canOpenPay) return;
+        if (!payFlags.showOfflinePay || payFlags.offlinePayDisabled) return;
         setPayPreparing(true);
         setPayError('');
         const result = await onPrepareOfflinePay();
@@ -688,11 +684,11 @@ export function RegistrationForm(props: RegistrationFormProps) {
                             </p>
                         )}
 
-                        <div className="flex flex-col sm:flex-row gap-3">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
                             <button
                                 type="submit"
                                 disabled={busy}
-                                className="flex-1 py-3 rounded-lg bg-primary text-on-primary text-label-md uppercase tracking-wider font-bold hover:bg-navy-subtle disabled:bg-surface-container disabled:text-on-surface-variant transition-all"
+                                className="flex-1 min-w-[10rem] py-3 rounded-lg bg-primary text-on-primary text-label-md uppercase tracking-wider font-bold hover:bg-navy-subtle disabled:bg-surface-container disabled:text-on-surface-variant transition-all"
                             >
                                 {saving
                                     ? 'Saving…'
@@ -700,31 +696,32 @@ export function RegistrationForm(props: RegistrationFormProps) {
                                         ? 'Save changes'
                                         : 'Save registration'}
                             </button>
-                            {canPayOnline && onPayOnline ? (
+                            {payFlags.showPayOnline && onPayOnline ? (
                                 <button
                                     type="button"
                                     onClick={() => void onPayOnline()}
-                                    disabled={!canPayOnline}
-                                    className="flex-1 py-3 rounded-lg bg-jubilee-gold-deep text-on-primary text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-jubilee-gold-deep/40"
+                                    disabled={payFlags.payOnlineDisabled}
+                                    className="flex-1 min-w-[10rem] py-3 rounded-lg bg-jubilee-gold-deep text-on-primary text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-jubilee-gold-deep/40"
                                 >
                                     {payingOnline ? 'Opening checkout…' : 'Pay online'}
                                 </button>
                             ) : null}
-                            {canPayUpi ? (
+                            {payFlags.showPayUpi ? (
                                 <button
                                     type="button"
                                     onClick={() => void openPayModal('upi')}
-                                    disabled={payPreparing}
-                                    className="flex-1 py-3 rounded-lg bg-[#5f259f] text-white text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-[#5f259f]/40"
+                                    disabled={payFlags.offlinePayDisabled}
+                                    className="flex-1 min-w-[10rem] py-3 rounded-lg bg-[#5f259f] text-white text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-[#5f259f]/40"
                                 >
                                     {payPreparing ? 'Preparing…' : 'UPI PhonePe'}
                                 </button>
                             ) : null}
-                            {canOpenPay ? (
+                            {payFlags.showOfflinePay ? (
                                 <button
                                     type="button"
                                     onClick={() => void openPayModal()}
-                                    className="flex-1 py-3 rounded-lg bg-dark-blue text-on-dark-blue text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-dark-blue/40"
+                                    disabled={payFlags.offlinePayDisabled}
+                                    className="flex-1 min-w-[10rem] py-3 rounded-lg bg-dark-blue text-on-dark-blue text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-dark-blue/40"
                                 >
                                     {payPreparing
                                         ? 'Preparing…'

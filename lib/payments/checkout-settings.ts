@@ -1,5 +1,11 @@
 import { isCashfreeConfigured } from '@/lib/payments/cashfree';
+import {
+  memberOnlineCheckoutOffered,
+  onlineCheckoutKilledByEnv,
+} from '@/lib/payments/online-checkout-kill';
 import { createAdminClient } from '@/lib/supabase-admin';
+
+export { onlineCheckoutKilledByEnv } from '@/lib/payments/online-checkout-kill';
 
 const ROW_ID = 'default';
 
@@ -79,9 +85,16 @@ export async function loadCheckoutSettings(
   };
 }
 
-/** Members may use Cashfree when the committee enabled it and server keys exist. */
+/**
+ * Members may use Cashfree when the committee enabled it, server keys exist,
+ * and ONLINE_CHECKOUT_ENABLED is not killed via env.
+ */
 export function memberOnlineCheckoutAvailable(settings: CheckoutSettingsRow): boolean {
-  return settings.online_checkout_enabled && isCashfreeConfigured();
+  return memberOnlineCheckoutOffered({
+    killedByEnv: onlineCheckoutKilledByEnv(),
+    dbEnabled: settings.online_checkout_enabled,
+    cashfreeConfigured: isCashfreeConfigured(),
+  });
 }
 
 export async function setCheckoutSettingsEnabled(enabled: boolean): Promise<

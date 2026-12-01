@@ -676,10 +676,9 @@ function RegistrationPageInner() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.id, event?.id, gate]);
 
+    // Always refresh bank / checkout flags. Bootstrap may have set them; do not skip
+    // this fetch or a null bootstrap account leaves every pay CTA hidden after save.
     useEffect(() => {
-        if (bootstrappedEventRef.current && eventFromQuery) {
-            return;
-        }
         if (!user?.id || gate !== 'ok') {
             setBankAccount(null);
             setOnlineCheckoutEnabled(false);
@@ -1053,46 +1052,51 @@ function RegistrationPageInner() {
         setPayingOnline(true);
         setError('');
         void (async () => {
-            let regId = registrationId;
-            if (!regId) {
-                const loaded = await loadSavedRegistration(event.id, false);
-                regId = loaded?.id || null;
-            }
-            if (!regId) {
-                if (active) {
-                    setError('Sign in and save your registration, then refresh to confirm payment.');
-                    setPayingOnline(false);
+            try {
+                let regId = registrationId;
+                if (!regId) {
+                    const loaded = await loadSavedRegistration(event.id, false);
+                    regId = loaded?.id || null;
                 }
-                return;
-            }
+                if (!regId) {
+                    if (active) {
+                        setError(
+                            'Sign in and save your registration, then refresh to confirm payment.'
+                        );
+                    }
+                    return;
+                }
 
-            const confirmed = await confirmRegistrationCashfreePayment({
-                registrationId: regId,
-                orderId,
-            });
-            if (!active) return;
-            setPayingOnline(false);
+                const confirmed = await confirmRegistrationCashfreePayment({
+                    registrationId: regId,
+                    orderId,
+                });
+                if (!active) return;
 
-            if (confirmed.ok) {
-                const verified = confirmed.verified;
-                setSaveMessage(
-                    verified.registration_code
-                        ? `Payment received. Your registration code is ${verified.registration_code}.`
-                        : 'Payment received.'
-                );
-                if (verified.registration) {
-                    applyRegistrationPayload({ registration: verified.registration }, false);
-                } else {
-                    await loadSavedRegistration(event.id, false);
+                if (confirmed.ok) {
+                    const verified = confirmed.verified;
+                    setSaveMessage(
+                        verified.registration_code
+                            ? `Payment received. Your registration code is ${verified.registration_code}.`
+                            : 'Payment received.'
+                    );
+                    if (verified.registration) {
+                        applyRegistrationPayload({ registration: verified.registration }, false);
+                    } else {
+                        await loadSavedRegistration(event.id, false);
+                    }
+                    if (typeof window !== 'undefined') {
+                        const url = new URL(window.location.href);
+                        url.searchParams.delete('cf_order_id');
+                        window.history.replaceState({}, '', url.pathname + url.search);
+                    }
+                    return;
                 }
-                if (typeof window !== 'undefined') {
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('cf_order_id');
-                    window.history.replaceState({}, '', url.pathname + url.search);
-                }
-                return;
+                setError(confirmed.message);
+            } finally {
+                // Always clear — cleanup used to skip this and leave every pay CTA hidden.
+                setPayingOnline(false);
             }
-            setError(confirmed.message);
         })();
 
         return () => {

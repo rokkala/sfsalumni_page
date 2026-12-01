@@ -74,9 +74,11 @@ export default function RemittanceProofsPanel() {
     []
   );
   const [onlineCheckoutEnabled, setOnlineCheckoutEnabled] = useState(false);
+  const [onlineCheckoutKilledByEnv, setOnlineCheckoutKilledByEnv] = useState(false);
   const [cashfreeConfigured, setCashfreeConfigured] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [checkoutOk, setCheckoutOk] = useState('');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
@@ -89,6 +91,7 @@ export default function RemittanceProofsPanel() {
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(payload.error || 'Could not load checkout settings');
     setOnlineCheckoutEnabled(Boolean(payload.online_checkout_enabled));
+    setOnlineCheckoutKilledByEnv(Boolean(payload.online_checkout_killed_by_env));
     setCashfreeConfigured(Boolean(payload.cashfree_configured));
   }, []);
 
@@ -196,7 +199,8 @@ export default function RemittanceProofsPanel() {
   }
 
   async function saveOnlineCheckout(next: boolean) {
-    setBusy(true);
+    // Separate from proof approve/reject busy — toggling must not grey out those buttons.
+    setCheckoutBusy(true);
     setCheckoutError('');
     setCheckoutOk('');
     try {
@@ -208,6 +212,7 @@ export default function RemittanceProofsPanel() {
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload.error || 'Could not save');
       setOnlineCheckoutEnabled(Boolean(payload.online_checkout_enabled));
+      setOnlineCheckoutKilledByEnv(Boolean(payload.online_checkout_killed_by_env));
       setCashfreeConfigured(Boolean(payload.cashfree_configured));
       setCheckoutOk(
         next ? 'Online checkout is on for members.' : 'Online checkout is off. Bank / UPI only.'
@@ -215,7 +220,7 @@ export default function RemittanceProofsPanel() {
     } catch (e) {
       setCheckoutError(e instanceof Error ? e.message : 'Could not save');
     } finally {
-      setBusy(false);
+      setCheckoutBusy(false);
     }
   }
 
@@ -237,19 +242,37 @@ export default function RemittanceProofsPanel() {
         <p className="text-body-sm text-on-surface-variant">
           When enabled, members see a <strong className="font-semibold text-on-surface">Pay online</strong>{' '}
           button on registration and donations. Cashfree API keys must be set in Vercel; this toggle
-          only controls whether members see the option.
+          only controls whether members see the option. UPI PhonePe and Pay Via Alternative Method stay
+          available when online checkout is off.
         </p>
+        {onlineCheckoutKilledByEnv ? (
+          <p className="rounded-lg bg-error-container text-error text-body-sm p-3">
+            Cashfree Pay online is taken down on this deployment via{' '}
+            <code className="text-label-sm">ONLINE_CHECKOUT_ENABLED=false</code>. Members only see
+            Bank / UPI options. Remove that env (or set it to true) and redeploy to allow this toggle
+            again.
+          </p>
+        ) : null}
         <label className="flex items-start gap-3 cursor-pointer">
           <input
             type="checkbox"
             className="mt-1 h-4 w-4 accent-primary"
-            checked={onlineCheckoutEnabled}
-            disabled={busy || (!cashfreeConfigured && !onlineCheckoutEnabled)}
+            checked={onlineCheckoutEnabled && !onlineCheckoutKilledByEnv}
+            disabled={
+              checkoutBusy ||
+              onlineCheckoutKilledByEnv ||
+              (!cashfreeConfigured && !onlineCheckoutEnabled)
+            }
             onChange={(e) => void saveOnlineCheckout(e.target.checked)}
           />
           <span className="text-body-sm text-on-surface">
             Offer online checkout
-            {!cashfreeConfigured ? (
+            {onlineCheckoutKilledByEnv ? (
+              <span className="block text-on-surface-variant mt-1">
+                Locked off by env kill — checkbox cannot turn Cashfree back on until the kill is
+                removed.
+              </span>
+            ) : !cashfreeConfigured ? (
               <span className="block text-on-surface-variant mt-1">
                 Cashfree keys are missing on this deployment — add CASHFREE_CLIENT_ID and
                 CASHFREE_CLIENT_SECRET before turning this on.
@@ -257,7 +280,7 @@ export default function RemittanceProofsPanel() {
             ) : null}
           </span>
         </label>
-        {cashfreeConfigured ? (
+        {cashfreeConfigured && !onlineCheckoutKilledByEnv ? (
           <p className="text-body-sm text-on-surface-variant">
             <Link href="/admin/cashfree-smoke" className="text-primary underline font-medium">
               Test ₹1 Cashfree UPI

@@ -1,5 +1,15 @@
 # Deploy and rollback
 
+## Cashfree Pay online (take down / bring back)
+
+1. **Vercel env kill** — set `ONLINE_CHECKOUT_ENABLED=false` (also accepts `0` / `off` / `no`) and redeploy.  
+   Members lose **Pay online**; **UPI PhonePe** and **Pay Via Alternative Method** stay.  
+   Admin → Remittance proofs shows the kill notice; the Offer online checkout checkbox cannot turn Cashfree back on until the env is cleared.
+
+2. **Bring Cashfree back** — remove `ONLINE_CHECKOUT_ENABLED` or set it to `true`, redeploy, then enable **Offer online checkout** (requires Cashfree keys).
+
+3. **Admin toggle alone** — without the env kill, unchecking **Offer online checkout** on Remittance proofs also hides Pay online for members.
+
 ## Bank statement feature (no redeploy)
 
 While testing **Receivables → bank statement** reconciliation:

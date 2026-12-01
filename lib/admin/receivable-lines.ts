@@ -2,10 +2,13 @@
 // One ledger row per money reason (registration fee vs donation), even when both sit on one registration.
 
 import { deriveDonationReconMeta, donationKind } from '@/lib/admin/donation-recon-meta';
+import { isIdleUnpaidReceivableLine } from '@/lib/admin/receivable-idle';
 import { amountDuePaise } from '@/lib/events/balance';
 import { one, loadRegistrationRows, type RegistrationDbRow } from '@/lib/admin/registration-rows';
 import { displayBankReference } from '@/lib/admin/registration-proof';
 import { createAdminClient } from '@/lib/supabase-admin';
+
+export { isIdleUnpaidReceivableLine } from '@/lib/admin/receivable-idle';
 
 export type ReceivableLineKind = 'registration_fee' | 'registration_gift' | 'cause_donation';
 
@@ -276,6 +279,7 @@ export async function loadReceivableLines(filters: {
     const amount = Math.max(0, Number(row.amount_paise) || 0);
     if (amount < 1) continue;
     const status = String(row.payment_status || 'pending');
+    if (status === 'failed') continue;
     const proof = proofByDonation.get(row.id);
     const cfOrder = String(row.razorpay_order_id || '').trim() || null;
     const recon = deriveDonationReconMeta({
@@ -314,7 +318,9 @@ export async function loadReceivableLines(filters: {
   lines.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
   const q = (filters.q || '').trim().toLowerCase();
-  let filtered = lines;
+  let filtered = lines.filter(
+    (l) => l.payment_status !== 'failed' && !isIdleUnpaidReceivableLine(l)
+  );
   if (filters.status === 'open') {
     filtered = filtered.filter((l) => l.due_paise > 0);
   } else if (filters.status === 'paid') {

@@ -88,6 +88,14 @@ export default function NavBar() {
     const accountMenuItems = user ? (
         <>
             <Link
+                href="/account/profile"
+                role="menuitem"
+                onClick={() => setAccountOpen(false)}
+                className={menuItemClass}
+            >
+                Edit profile
+            </Link>
+            <Link
                 href="/account/password"
                 role="menuitem"
                 onClick={() => setAccountOpen(false)}
@@ -291,6 +299,13 @@ export default function NavBar() {
                     )}
                     {user && (
                         <div className="flex flex-col gap-2 text-center">
+                            <Link
+                                href="/account/profile"
+                                onClick={() => setMobileMenuOpen(false)}
+                                className="w-full inline-flex items-center justify-center px-3 py-2.5 rounded-lg text-label-md uppercase tracking-wider text-primary hover:bg-surface-container transition-colors"
+                            >
+                                Edit profile
+                            </Link>
                             <Link
                                 href="/account/password"
                                 onClick={() => setMobileMenuOpen(false)}

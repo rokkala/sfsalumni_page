@@ -4,6 +4,7 @@ import { bankStatementKilledByEnv } from '@/lib/admin/bank-statement-feature';
 import { isCashfreeConfigured } from '@/lib/payments/cashfree';
 import {
   loadCheckoutSettings,
+  onlineCheckoutKilledByEnv,
   setBankStatementIncludeClosedLines,
   setBankStatementReconcileEnabled,
   setCheckoutSettingsEnabled,
@@ -17,8 +18,12 @@ export async function GET() {
 
   const settings = await loadCheckoutSettings();
   const env_kills_bank_statement = bankStatementKilledByEnv();
+  const env_kills_online_checkout = onlineCheckoutKilledByEnv();
   return NextResponse.json({
-    online_checkout_enabled: settings.online_checkout_enabled,
+    online_checkout_enabled: env_kills_online_checkout
+      ? false
+      : settings.online_checkout_enabled,
+    online_checkout_killed_by_env: env_kills_online_checkout,
     bank_statement_reconcile_enabled: env_kills_bank_statement
       ? false
       : settings.bank_statement_reconcile_enabled,
@@ -41,6 +46,16 @@ export async function PATCH(request: Request) {
       {
         error:
           'Send online_checkout_enabled, bank_statement_reconcile_enabled, and/or bank_statement_include_closed_lines (boolean).',
+      },
+      { status: 400 }
+    );
+  }
+
+  if (patchOnline && body.online_checkout_enabled && onlineCheckoutKilledByEnv()) {
+    return NextResponse.json(
+      {
+        error:
+          'Online checkout is killed by ONLINE_CHECKOUT_ENABLED=false on this deployment. Remove or set that env to true in Vercel, then redeploy, before turning Pay online back on.',
       },
       { status: 400 }
     );
@@ -79,10 +94,14 @@ export async function PATCH(request: Request) {
 
   const settings = await loadCheckoutSettings();
   const env_kills_bank_statement = bankStatementKilledByEnv();
+  const env_kills_online_checkout = onlineCheckoutKilledByEnv();
 
   return NextResponse.json({
     ok: true,
-    online_checkout_enabled: settings.online_checkout_enabled,
+    online_checkout_enabled: env_kills_online_checkout
+      ? false
+      : settings.online_checkout_enabled,
+    online_checkout_killed_by_env: env_kills_online_checkout,
     bank_statement_reconcile_enabled: env_kills_bank_statement
       ? false
       : settings.bank_statement_reconcile_enabled,

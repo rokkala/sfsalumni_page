@@ -11,7 +11,9 @@
     "type-check": "tsc --noEmit",
     "deploy:prod": "vercel deploy --prod --yes",
     "deploy:rollback": "vercel rollback --yes",
-    "deploy:list": "vercel ls --prod"
+    "deploy:list": "vercel ls --prod",
+    "smoke:incremental": "node --experimental-strip-types scripts/check-incremental-preview.mjs && node --experimental-strip-types scripts/smoke-incremental-payment.mjs",
+    "test:e2e:incremental": "playwright test e2e/incremental-payment.spec.ts"
   },
   "dependencies": {
     "@supabase/auth-helpers-nextjs": "^0.8.0",
@@ -29,6 +31,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",

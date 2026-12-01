@@ -21,6 +21,7 @@ import { eventFeeNotApplicable } from '@/lib/events/venue-attendance';
 import type { EventCatalog } from '@/lib/events/types';
 import type { BankAccountPublic } from '@/lib/payments/bank-details';
 import { PASS_QR_UNCHANGED_HINT, pendingProofDisplay } from '@/lib/payments/offline-proof';
+import { registrationPayActionFlags } from '@/lib/registration/pay-actions';
 import type { FormData, RegistrationMoney } from '@/lib/registration/types';
 
 const INPUT_CLASS =
@@ -106,25 +107,24 @@ export function RegistrationSuccess(props: RegistrationSuccessProps) {
     const choicesLocked = busy;
     const donationOnlyRegistration = eventFeeNotApplicable(formData.attending, guestCount);
 
-    const canOpenPay =
-        Boolean(bankAccount) &&
-        !busy &&
-        !payPreparing &&
-        ((Boolean(pendingProof) && !formDirty) ||
-            (amountDuePaise > 0 && (!verificationPending || formDirty)));
-
-    const canPayUpi =
-        canOpenPay && Boolean(bankAccount?.upi_id) && (amountDuePaise > 0 || !pendingProof);
-
-    const canPayOnline =
-        onlineCheckoutEnabled &&
-        !busy &&
-        !payingOnline &&
-        amountDuePaise > 0 &&
-        (!verificationPending || formDirty);
+    // busy from the page is saving || payingOnline — only treat true saving as "saving".
+    const saving = busy && !payingOnline;
+    const payFlags = registrationPayActionFlags({
+        onlineCheckoutEnabled,
+        hasSavedReg: true,
+        hasBankAccount: Boolean(bankAccount),
+        hasUpi: Boolean(bankAccount?.upi_id),
+        amountDuePaise,
+        pendingProof: Boolean(pendingProof),
+        formDirty,
+        verificationPending,
+        saving,
+        payingOnline,
+        payPreparing,
+    });
 
     async function openPayModal(initialMethod?: 'neft_rtgs' | 'upi') {
-        if (!canOpenPay) return;
+        if (!payFlags.showOfflinePay || payFlags.offlinePayDisabled) return;
         setPayPreparing(true);
         setPayError('');
         const result = await onPrepareOfflinePay();
@@ -160,9 +160,12 @@ export function RegistrationSuccess(props: RegistrationSuccessProps) {
         });
     }
 
+    // Do not require !verificationPending — preview QR sets that without a proof.
     const showPaySection =
-        (verificationPending && formDirty && amountDuePaise > 0) ||
-        (!verificationPending && (formDirty || amountDuePaise > 0 || pendingProof));
+        amountDuePaise > 0 ||
+        Boolean(pendingProof) ||
+        payFlags.showOfflinePay ||
+        payFlags.showPayOnline;
 
     const passBlock = passBlockFromMoney({
         passState: isConfirmed ? 'verified' : money.passState,
@@ -297,30 +300,31 @@ export function RegistrationSuccess(props: RegistrationSuccessProps) {
                                             {busy ? 'Saving…' : 'Save guest changes'}
                                         </button>
                                     ) : null}
-                                    {canPayOnline ? (
+                                    {payFlags.showPayOnline ? (
                                         <button
                                             type="button"
                                             onClick={() => void onPayOnline()}
-                                            disabled={!canPayOnline}
+                                            disabled={payFlags.payOnlineDisabled}
                                             className="w-full py-3 rounded-lg bg-jubilee-gold-deep text-on-primary text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all"
                                         >
                                             {payingOnline ? 'Opening checkout…' : 'Pay online'}
                                         </button>
                                     ) : null}
-                                    {canPayUpi ? (
+                                    {payFlags.showPayUpi ? (
                                         <button
                                             type="button"
                                             onClick={() => void openPayModal('upi')}
-                                            disabled={payPreparing}
+                                            disabled={payFlags.offlinePayDisabled}
                                             className="w-full py-3 rounded-lg bg-[#5f259f] text-white text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all"
                                         >
                                             {payPreparing ? 'Preparing…' : 'UPI PhonePe'}
                                         </button>
                                     ) : null}
-                                    {canOpenPay ? (
+                                    {payFlags.showOfflinePay ? (
                                         <button
                                             type="button"
                                             onClick={() => void openPayModal()}
+                                            disabled={payFlags.offlinePayDisabled}
                                             className="w-full py-3 rounded-lg bg-dark-blue text-on-dark-blue text-label-md uppercase tracking-wider font-bold hover:opacity-90 disabled:opacity-50 transition-all"
                                         >
                                             {payPreparing
